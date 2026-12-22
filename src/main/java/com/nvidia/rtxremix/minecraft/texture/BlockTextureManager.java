@@ -139,7 +139,9 @@ public class BlockTextureManager {
         public final byte[] sRoughnessTable;
         public final byte[] sMetallicTable;
         public final byte[] sSssTable;
+        public final byte[] eTable;
         public final int sW, sH;
+        public final int eW, eH, eFrameColumns;
         /** Whether any pixel of the sprite's {@code _s} alpha channel is below 255. */
         public final boolean hasPerPixelEmissive;
         public final boolean hasSss;
@@ -148,6 +150,8 @@ public class BlockTextureManager {
         AnimatedSpriteLabPBR(byte[] aoTable, int aoW, int aoH,
                              byte[] sAlphaTable, byte[] sRoughnessTable,
                              byte[] sMetallicTable, byte[] sSssTable,
+                             byte[] eTable,
+                             int eW, int eH, int eFrameColumns,
                              int sW, int sH,
                              boolean hasPerPixelEmissive, boolean hasSss,
                              int frameColumns) {
@@ -156,6 +160,8 @@ public class BlockTextureManager {
             this.sRoughnessTable = sRoughnessTable;
             this.sMetallicTable = sMetallicTable;
             this.sSssTable = sSssTable;
+            this.eTable = eTable;
+            this.eW = eW; this.eH = eH; this.eFrameColumns = eFrameColumns;
             this.sW = sW; this.sH = sH;
             this.hasPerPixelEmissive = hasPerPixelEmissive;
             this.hasSss = hasSss;
@@ -387,13 +393,14 @@ public class BlockTextureManager {
 
             NativeImage nI = labPBRVariants.loadVariant(e.getKey(), "_n");
             NativeImage sI = labPBRVariants.loadVariant(e.getKey(), "_s");
+            NativeImage eI = labPBRVariants.loadVariant(e.getKey(), "_e");
             NativeImage sssI = labPBRVariants.loadVariant(e.getKey(), "_sss");
             try {
                 if (nI != null) LabPBRConverter.applyAO(alb, se.pixW, nI, 0, 0, se.pixW, se.pixH);
                 se.albedo = upload(api, "s" + se.index + "_a", alb, se.pixW, se.pixH,
                         TextureFormat.RGBA8_UNORM, TexturePurpose.COLOR);
-                if (nI != null || sI != null || sssI != null) {
-                    buildPBR(api, se, nI, sI, sssI, alb);
+                if (nI != null || sI != null || sssI != null || eI != null) {
+                    buildPBR(api, se, nI, sI, sssI, eI, alb);
                     pbr++;
                 }
                 if (se.emissive != null) emissiveCount++;
@@ -406,6 +413,7 @@ public class BlockTextureManager {
                 if (nI != null) nI.close();
                 if (sI != null) sI.close();
                 if (sssI != null) sssI.close();
+                if (eI != null) eI.close();
             }
             sprites.add(se);
             spriteById.put(se.id, se);
@@ -441,8 +449,9 @@ public class BlockTextureManager {
 
             NativeImage nI = labPBRVariants.loadVariant(e.getKey(), "_n");
             NativeImage sI = labPBRVariants.loadVariant(e.getKey(), "_s");
+            NativeImage eI = labPBRVariants.loadVariant(e.getKey(), "_e");
             try {
-                if (nI == null && sI == null) continue;
+                if (nI == null && sI == null && eI == null) continue;
                 byte[] aoTable     = (nI != null) ? LabPBRConverter.buildAOTable(nI)     : null;
                 int aoW            = (nI != null) ? nI.getWidth()                        : 0;
                 int aoH            = (nI != null) ? nI.getHeight()                       : 0;
@@ -452,20 +461,27 @@ public class BlockTextureManager {
                 byte[] sRoughnessTable = (sI != null) ? LabPBRConverter.buildSRoughnessTable(sI) : null;
                 byte[] sMetallicTable = (sI != null) ? LabPBRConverter.buildSMetallicTable(sI) : null;
                 byte[] sSssTable = (sI != null) ? LabPBRConverter.buildSSssTable(sI) : null;
+                byte[] eTable = (eI != null) ? LabPBRConverter.buildEmissiveMapTable(eI) : null;
                 int sW             = (sI != null) ? sI.getWidth()                        : 0;
                 int sH             = (sI != null) ? sI.getHeight()                       : 0;
                 boolean hasPerPixelEmissive = sI != null && LabPBRConverter.hasEmissiveData(sI);
                 boolean hasSss = sI != null && LabPBRConverter.hasSSSData(sI);
                 int variantW = (sI != null) ? sW : aoW;
                 int frameColumns = Math.max(1, variantW / Math.max(1, contents.width()));
+                int eW = (eI != null) ? eI.getWidth() : 0;
+                int eH = (eI != null) ? eI.getHeight() : 0;
+                int eFrameColumns = (eI != null && eW >= contents.width())
+                        ? Math.max(1, eW / contents.width()) : 1;
                 result.put(e.getKey().toString(),
                     new AnimatedSpriteLabPBR(aoTable, aoW, aoH,
-                                             sAlphaTable, sRoughnessTable, sMetallicTable, sSssTable,
+                                             sAlphaTable, sRoughnessTable, sMetallicTable, sSssTable, eTable,
+                                             eW, eH, eFrameColumns,
                                              sW, sH, hasPerPixelEmissive, hasSss,
                                              frameColumns));
             } finally {
                 if (nI != null) nI.close();
                 if (sI != null) sI.close();
+                if (eI != null) eI.close();
             }
         }
         LOGGER.info("Animated LabPBR cache: {} sprites", result.size());
@@ -504,6 +520,7 @@ public class BlockTextureManager {
         for (SpriteEntry se : sprites) {
             NativeImage nI = labPBRVariants.loadVariant(se.id, "_n");
             NativeImage sI = labPBRVariants.loadVariant(se.id, "_s");
+            NativeImage eI = labPBRVariants.loadVariant(se.id, "_e");
             NativeImage sssI = labPBRVariants.loadVariant(se.id, "_sss");
             try {
                 if (nI != null) {
@@ -529,8 +546,12 @@ public class BlockTextureManager {
                     se.hasSSS = true;
                     hasAnySSS = true;
                 }
-                boolean needsEmissive = sI != null && LabPBRConverter.hasEmissiveData(sI);
+                boolean needsEmissive = eI != null && LabPBRConverter.hasEmissiveMapData(eI);
                 if (needsEmissive) {
+                    LabPBRConverter.blitEmissiveMap(emissiveAtlas, atlasW, eI,
+                            se.pixX, se.pixY, se.pixW, se.pixH);
+                    hasAnyEmissive = true;
+                } else if (sI != null && LabPBRConverter.hasEmissiveData(sI)) {
                     LabPBRConverter.blitEmissive(emissiveAtlas, atlasW, albedoRGBA, sI,
                             se.pixX, se.pixY, se.pixW, se.pixH, 0f, BuiltinEmission.gain(se.id));
                     hasAnyEmissive = true;
@@ -543,6 +564,7 @@ public class BlockTextureManager {
                 if (nI != null) nI.close();
                 if (sI != null) sI.close();
                 if (sssI != null) sssI.close();
+                if (eI != null) eI.close();
             }
         }
 
@@ -1089,7 +1111,7 @@ public class BlockTextureManager {
         return map;
     }
 
-    private void buildPBR(RemixAPI api, SpriteEntry se, NativeImage nI, NativeImage sI, NativeImage sssI,
+    private void buildPBR(RemixAPI api, SpriteEntry se, NativeImage nI, NativeImage sI, NativeImage sssI, NativeImage eI,
                           byte[] alb) {
         int w = se.pixW, h = se.pixH;
         String p = "s" + se.index + "_";
@@ -1120,8 +1142,13 @@ public class BlockTextureManager {
             se.sssAlbedo = upload(api, p + "ssa", ssa, w, h, TextureFormat.RGBA8_UNORM, TexturePurpose.DATA);
             se.hasSSS = true;
         }
-        boolean needsEmissive = sI != null && LabPBRConverter.hasEmissiveData(sI);
+        boolean needsEmissive = eI != null && LabPBRConverter.hasEmissiveMapData(eI);
         if (needsEmissive) {
+            byte[] ed = new byte[w * h * 4];
+            LabPBRConverter.blitEmissiveMap(ed, w, eI, 0, 0, w, h);
+            se.emissive = upload(api, p + "e", ed, w, h, TextureFormat.RGBA8_UNORM, TexturePurpose.COLOR);
+            se.lightColor = computeLightColor(alb, ed, w, h);
+        } else if (sI != null && LabPBRConverter.hasEmissiveData(sI)) {
             byte[] ed = new byte[w * h * 4];
             LabPBRConverter.blitEmissive(ed, w, alb, sI, 0, 0, w, h, 0f);
             se.emissive = upload(api, p + "e", ed, w, h, TextureFormat.RGBA8_UNORM, TexturePurpose.COLOR);
@@ -1223,7 +1250,8 @@ public class BlockTextureManager {
         }
         if (se.hasSSS) ob.subsurfaceExt(buildSSS(se, lt == L_SOLID));
         if (se.emissive != null)
-            mb.emissiveTexture(se.emissive.getHandle()).emissiveIntensity(100.0f);
+            mb.emissiveTexture(se.emissive.getHandle()).emissiveIntensity(
+                    100.0f * com.nvidia.rtxremix.minecraft.settings.EmissionIntensitySettings.blocks());
 
         return createMaterialViaStore(mb.opaqueExt(ob.build()).build());
     }
@@ -1232,7 +1260,8 @@ public class BlockTextureManager {
         MaterialInfo.Builder mb = MaterialInfo.builder()
                 .albedoTexture(se.albedo.getHandle()).filterMode(0);
         if (se.normal != null)   mb.normalTexture(se.normal.getHandle());
-        if (se.emissive != null) mb.emissiveTexture(se.emissive.getHandle()).emissiveIntensity(100.0f);
+        if (se.emissive != null) mb.emissiveTexture(se.emissive.getHandle()).emissiveIntensity(
+                100.0f * com.nvidia.rtxremix.minecraft.settings.EmissionIntensitySettings.blocks());
         return createMaterialViaStore(mb.translucentExt(MaterialInfoTranslucentEXT.builder()
                 .refractiveIndex(COMMON_GLASS_IOR).transmittanceColor(0.97f, 0.97f, 0.97f)
                 .transmittanceTexture(se.albedo.getHandle()).transmittanceMeasurementDistance(0.012f)
@@ -1244,7 +1273,8 @@ public class BlockTextureManager {
         MaterialInfo.Builder mb = MaterialInfo.builder()
                 .albedoTexture(se.albedo.getHandle()).filterMode(0);
         if (se.normal != null) mb.normalTexture(se.normal.getHandle());
-        if (se.emissive != null) mb.emissiveTexture(se.emissive.getHandle()).emissiveIntensity(100.0f);
+        if (se.emissive != null) mb.emissiveTexture(se.emissive.getHandle()).emissiveIntensity(
+                100.0f * com.nvidia.rtxremix.minecraft.settings.EmissionIntensitySettings.blocks());
         return createMaterialViaStore(mb.translucentExt(MaterialInfoTranslucentEXT.builder()
                 .refractiveIndex(COMMON_GLASS_IOR).transmittanceColor(0.97f, 0.97f, 0.97f)
                 .transmittanceMeasurementDistance(0.35f)

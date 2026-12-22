@@ -161,6 +161,7 @@ public class ParticleAtlasManager {
                     labPbrPrefix + spriteId.getPath());
             NativeImage nImg = labPBRVariants.loadVariant(texId, "_n");
             NativeImage sImg = labPBRVariants.loadVariant(texId, "_s");
+            NativeImage eImg = labPBRVariants.loadVariant(texId, "_e");
             try {
                 if (nImg != null) {
                     LabPBRConverter.blitNormal(normalAtlas, atlasW, nImg, pixX, pixY, pixW, pixH);
@@ -173,7 +174,10 @@ public class ParticleAtlasManager {
                     LabPBRConverter.blitRoughness(roughnessAtlas, atlasW, sImg, pixX, pixY, pixW, pixH);
                     LabPBRConverter.blitMetallic(metallicAtlas, atlasW, sImg, pixX, pixY, pixW, pixH);
                 }
-                if (sImg != null && LabPBRConverter.hasEmissiveData(sImg)) {
+                if (eImg != null && LabPBRConverter.hasEmissiveMapData(eImg)) {
+                    LabPBRConverter.blitEmissiveMap(emissiveAtlas, atlasW, eImg, pixX, pixY, pixW, pixH);
+                    hasAnyEmissive = true;
+                } else if (sImg != null && LabPBRConverter.hasEmissiveData(sImg)) {
                     LabPBRConverter.blitEmissive(emissiveAtlas, atlasW, albedoRGBA, sImg,
                             pixX, pixY, pixW, pixH, 0);
                     hasAnyEmissive = true;
@@ -181,6 +185,7 @@ public class ParticleAtlasManager {
             } finally {
                 if (nImg != null) nImg.close();
                 if (sImg != null) sImg.close();
+                if (eImg != null) eImg.close();
             }
         }
 
@@ -241,7 +246,8 @@ public class ParticleAtlasManager {
                 .albedoTexture(albedo.getHandle())
                 .filterMode(0);
         if (normal != null)   mb.normalTexture(normal.getHandle());
-        if (emissive != null) mb.emissiveTexture(emissive.getHandle()).emissiveIntensity(40.0f);
+        if (emissive != null) mb.emissiveTexture(emissive.getHandle()).emissiveIntensity(
+                40.0f * com.nvidia.rtxremix.minecraft.settings.EmissionIntensitySettings.particles());
 
         return registerMaterial(mb.opaqueExt(ob.build()).build());
     }

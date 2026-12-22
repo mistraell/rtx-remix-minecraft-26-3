@@ -62,7 +62,8 @@ Sidecars sit beside the texture they describe and take its name plus a suffix:
 | `_s` | R | Perceptual smoothness, converted to roughness as `(1 - R/255)` squared |
 | `_s` | G | Reflectance. `230` and above is metal, below it is not. There is no coloured reflectance and no metal index |
 | `_s` | B | Subsurface scattering. `65` and above enables it and sets the thickness, rescaled so 65 is none and 255 is full. The porosity range below 65 is ignored |
-| `_s` | A | Emission. Below 255 the surface emits at `A/254` of its base colour. 255 means no emission |
+| `_s` | A | LabPBR emission. Below 255 the surface emits at `A/254` of its base colour. 255 means no emission |
+| `_e` | RGB, A | Continuity/ETF emissive map. RGB is the emitted colour and alpha is its mask; transparent pixels do not emit. Takes precedence over `_s` emission where present |
 | `_sss` | R, G, B | The colour light takes on as it scatters through the surface. This suffix is the mod's own, not part of LabPBR |
 
 The conversions are in `LabPBRConverter`, one named function per row.

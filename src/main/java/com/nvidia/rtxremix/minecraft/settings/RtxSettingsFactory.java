@@ -272,6 +272,12 @@ public final class RtxSettingsFactory {
 
         // --- Materials ---
         BlockTextureManager textures = renderer.getTextureManager();
+        list.add(emissionIntensity("emission.blocks", "rtxremix.setting.emission.blocks",
+                EmissionIntensitySettings::blocks, EmissionIntensitySettings::blocks));
+        list.add(emissionIntensity("emission.particles", "rtxremix.setting.emission.particles",
+                EmissionIntensitySettings::particles, EmissionIntensitySettings::particles));
+        list.add(emissionIntensity("emission.entities", "rtxremix.setting.emission.entities",
+                EmissionIntensitySettings::entities, EmissionIntensitySettings::entities));
         list.add(RtxSetting.ofFloat(
                 RtxOptionFactory.TERRAIN_EMISSION_MULTIPLIER_ID,
                 SettingGroup.MATERIALS,
@@ -397,6 +403,12 @@ public final class RtxSettingsFactory {
             float defaultValue, float maxValue, Supplier<Float> getter, Consumer<Float> setter) {
         return RtxSetting.ofFloat(id, group, labelKey, labelKey + ".tip", 0.0, maxValue / defaultValue, 1.0,
                 () -> (double) (getter.get() / defaultValue), v -> setter.accept(v.floatValue() * defaultValue));
+    }
+
+    private static RtxSetting<Double> emissionIntensity(String id, String labelKey,
+            Supplier<Float> getter, Consumer<Float> setter) {
+        return RtxSetting.ofFloat(id, SettingGroup.MATERIALS, labelKey, labelKey + ".tip",
+                0.0, 4.0, 1.0, () -> (double) getter.get(), value -> setter.accept(value.floatValue()));
     }
 
     private static RtxSetting<Double> floatSetting(String id, SettingGroup group, String labelKey,

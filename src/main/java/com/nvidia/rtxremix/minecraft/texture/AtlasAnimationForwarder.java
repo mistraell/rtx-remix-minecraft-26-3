@@ -406,14 +406,23 @@ public final class AtlasAnimationForwarder {
 
                 // --- Emissive patch (authored _s alpha, else a built-in mask) ---
                 if (emissiveHandle == 0) continue;
+                final boolean hasEmissiveMap = pbr != null && pbr.eTable != null;
                 final boolean hasLabPBREmissive = pbr != null && pbr.hasPerPixelEmissive;
                 BuiltinEmission.Mask builtinMask = hasLabPBREmissive ? null : BuiltinEmission.mask(p.id);
 
                 // Skip sprites with neither. Vanilla block luminance affects
                 // cast light, not surface emission.
-                if (!hasLabPBREmissive && builtinMask == null) continue;
+                if (!hasEmissiveMap && !hasLabPBREmissive && builtinMask == null) continue;
 
-                if (hasLabPBREmissive) {
+                if (hasEmissiveMap) {
+                    LabPBRConverter.buildEmissiveMapPatch(scratch, patchRowBytes, pbr.eTable,
+                        pbr.eW, pbr.eH,
+                        (p.currentFrame % pbr.eFrameColumns) * p.width,
+                        (p.currentFrame / pbr.eFrameColumns) * p.height,
+                        (p.nextFrame % pbr.eFrameColumns) * p.width,
+                        (p.nextFrame / pbr.eFrameColumns) * p.height,
+                        p.nextBlend, p.width, p.height);
+                } else if (hasLabPBREmissive) {
                     LabPBRConverter.buildEmissivePatch(
                         scratch, patchRowBytes,
                         srcBuf, srcRowPitch,

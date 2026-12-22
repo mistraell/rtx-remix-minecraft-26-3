@@ -1468,7 +1468,7 @@ public class RemixEntitySubmitter {
                 .setMesh(mesh)
                 .setCategoryFlags(categoryFlags)
                 .setBlendExt(blendExt)
-                .setDoubleSided(true);
+                .setDoubleSided(false);
         part.instance.drawFast(api);
         if (!rigidMeshLookupKey.equals(part.meshKey)) {
             part.meshKey = pendingPartKey != null ? pendingPartKey : rigidMeshLookupKey.immutableCopy();
@@ -2737,7 +2737,8 @@ public class RemixEntitySubmitter {
                 ? textures.albedo : textures.emissive;
         if (emissive != null) {
             materialBuilder.emissiveTexture(emissive.getHandle())
-                    .emissiveIntensity(EMISSIVE_INTENSITY);
+                    .emissiveIntensity(EMISSIVE_INTENSITY
+                            * com.nvidia.rtxremix.minecraft.settings.EmissionIntensitySettings.entities());
         }
 
         MaterialInfo info = materialBuilder.opaqueExt(opaque.build()).build();

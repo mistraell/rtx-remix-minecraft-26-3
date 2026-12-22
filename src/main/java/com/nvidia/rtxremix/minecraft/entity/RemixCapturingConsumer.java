@@ -1203,7 +1203,27 @@ public class RemixCapturingConsumer implements VertexConsumer {
             float qnx = quad.normal().x();
             float qny = quad.normal().y();
             float qnz = quad.normal().z();
-            for (ModelPart.Vertex vertex : quad.vertices()) {
+            ModelPart.Vertex[] vertices = quad.vertices();
+            // A negative cuboid extent reverses the polygon winding while vanilla
+            // keeps the face normal tied to its declared direction. Remix uses the
+            // winding for front-face culling, so restore the winding that agrees
+            // with the normal before emitting the face. Keep vertex zero fixed so
+            // UV corners remain attached to their positions.
+            ModelPart.Vertex first = vertices[0];
+            ModelPart.Vertex second = vertices[1];
+            ModelPart.Vertex third = vertices[2];
+            float abx = second.worldX() - first.worldX();
+            float aby = second.worldY() - first.worldY();
+            float abz = second.worldZ() - first.worldZ();
+            float acx = third.worldX() - first.worldX();
+            float acy = third.worldY() - first.worldY();
+            float acz = third.worldZ() - first.worldZ();
+            boolean reverse = (aby * acz - abz * acy) * qnx
+                    + (abz * acx - abx * acz) * qny
+                    + (abx * acy - aby * acx) * qnz < 0f;
+            for (int vertexIndex = 0; vertexIndex < vertices.length; vertexIndex++) {
+                ModelPart.Vertex vertex = vertices[reverse && vertexIndex > 0
+                        ? vertices.length - vertexIndex : vertexIndex];
                 float u = sprite == null ? vertex.u() : sprite.getU(vertex.u());
                 float v = sprite == null ? vertex.v() : sprite.getV(vertex.v());
                 acceptModelSpaceVertex(

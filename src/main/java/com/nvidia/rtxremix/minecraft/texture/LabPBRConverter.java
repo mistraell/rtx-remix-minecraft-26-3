@@ -149,6 +149,25 @@ public final class LabPBRConverter {
         blitEmissive(dst, atlasW, albedoRGBA, s, ox, oy, w, h, fallbackFactor, 1.0f);
     }
 
+    /** Copies Continuity/ETF {@code _e} RGB and alpha mask into the emissive atlas. */
+    public static void blitEmissiveMap(byte[] dst, int atlasW, NativeImage e,
+                                       int ox, int oy, int w, int h) {
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+            int abgr = e.getPixelABGR(x % e.getWidth(), y % e.getHeight());
+            int i = ((oy + y) * atlasW + ox + x) * 4;
+            dst[i] = (byte) (abgr & 255);
+            dst[i + 1] = (byte) ((abgr >>> 8) & 255);
+            dst[i + 2] = (byte) ((abgr >>> 16) & 255);
+            dst[i + 3] = (byte) ((abgr >>> 24) & 255);
+        }
+    }
+
+    public static boolean hasEmissiveMapData(NativeImage e) {
+        for (int y = 0; y < e.getHeight(); y++) for (int x = 0; x < e.getWidth(); x++)
+            if ((e.getPixelABGR(x, y) >>> 24) != 0) return true;
+        return false;
+    }
+
     /**
      * As above, with the authored factor scaled by {@code gain} and clamped to 1. The same
      * gain goes through {@link #applyEmissionGain} on the animated-frame path, so a sprite
@@ -353,6 +372,28 @@ public final class LabPBRConverter {
         return table;
     }
 
+    /** Packs Continuity/ETF _e pixels as RGBA bytes for animated atlas patches. */
+    public static byte[] buildEmissiveMapTable(NativeImage e) {
+        int w = e.getWidth(), h = e.getHeight();
+        byte[] table = new byte[w * h * 4];
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+            int p = e.getPixelABGR(x, y), i = (y * w + x) * 4;
+            table[i] = (byte)p; table[i + 1] = (byte)(p >>> 8);
+            table[i + 2] = (byte)(p >>> 16); table[i + 3] = (byte)(p >>> 24);
+        }
+        return table;
+    }
+
+    public static void buildEmissiveMapPatch(byte[] dst, int dstPitch, byte[] table, int tableW, int tableH,
+                                             int x0, int y0, int x1, int y1, float blend, int w, int h) {
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) {
+            int ax = (x0 + x) % tableW, ay = (y0 + y) % tableH;
+            int bx = (x1 + x) % tableW, by = (y1 + y) % tableH;
+            int a = (ay * tableW + ax) * 4, b = (by * tableW + bx) * 4, d = y * dstPitch + x * 4;
+            for (int c = 0; c < 4; c++) dst[d + c] = (byte)Math.round((table[a + c] & 255) * (1-blend) + (table[b + c] & 255) * blend);
+        }
+    }
+
     /**
      * Writes emission for a sprite from a {@link BuiltinEmission.Mask} over its own UV space,
      * albedo scaled by the mask's factor, for sprites the pack authors no emission for.
@@ -521,7 +562,7 @@ public final class LabPBRConverter {
 
     private static boolean isVariantResource(Identifier id) {
         String path = id.getPath();
-        return path.endsWith("_n.png") || path.endsWith("_s.png") || path.endsWith("_sss.png");
+        return path.endsWith("_n.png") || path.endsWith("_s.png") || path.endsWith("_e.png") || path.endsWith("_sss.png");
     }
 
     private static NativeImage loadResource(Resource resource) {
